@@ -28,7 +28,7 @@ async function load(params: URLSearchParams): Promise<{ trips: Trip[]; next: str
   const response = await fetch(url, {
     headers: { Authorization: `Bearer ${FUEL_INTEGRATION_TOKEN}` },
     signal: AbortSignal.timeout(10000),
-    redirect: "error",
+    redirect: "manual",
   });
   if (!response.ok) throw new Error(`O Turismo recusou a consulta (HTTP ${response.status}).`);
   return response.json();
