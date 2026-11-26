@@ -2,12 +2,17 @@
   "name": "controle-abastecimento",
   "main": "vinext/server/fetch-handler",
   "compatibility_date": "2026-09-24",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "controle-abastecimento-db",
       "database_id": "626be72e-9463-4eba-a73e-29b7c0ab338c"
     }
-  ]
+  ],
+  "vars": {
+    "TURISMO_SYNC_ORIGIN": "https://frota-turismo.appsdturismo.workers.dev"
+  }
 }
