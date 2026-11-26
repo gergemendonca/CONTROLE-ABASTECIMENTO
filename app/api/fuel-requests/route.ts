@@ -83,6 +83,20 @@ export async function GET(req:Request){
  await ensureAuditNames();await ensureTripControl();await ensureTripCancellation();await ensureVehicleFuelAssignment();await ensurePublicIds();
  const params=new URL(req.url).searchParams,requestedStatus=params.get('status'),status=requestedStatus==='pending'||requestedStatus==='authorized'?requestedStatus:null,requestId=Number(params.get('pedido')),byId=Number.isSafeInteger(requestId)&&requestId>0,tripId=Number(params.get('tripId')),byTrip=Number.isSafeInteger(tripId)&&tripId>0;
  const management=isManagementUser(access.user),canViewFinancial=management||access.user.roles.includes('autorizador');
+ const blockingVehicleId=Number(params.get('blockingVehicleId'));
+ if(params.has('blockingVehicleId')){
+  if(!management)return Response.json({error:'Consulta restrita ao Adm e Gerência.'},{status:403});
+  if(!Number.isSafeInteger(blockingVehicleId)||blockingVehicleId<=0)return Response.json({error:'Carro inválido.'},{status:400});
+  const blockers=await env.DB!.prepare(`SELECT fr.id,fr.trip_id AS tripId,fr.status,fr.liters,fr.created_at AS createdAt,
+   fr.authorized_at AS authorizedAt,fr.vehicle_id AS vehicleId,t.route,
+   COALESCE(t.departure_date,t.travel_date) AS departureDate,COALESCE(t.arrival_date,t.travel_date) AS arrivalDate,
+   t.canceled_at AS tripCanceledAt,t.fuel_canceled_at AS fuelCanceledAt,
+   COALESCE(t.no_fueling,0) AS noFueling,COALESCE(fr.requested_by_name,u.name,'Não informado') AS requestedBy
+   FROM fuel_requests fr LEFT JOIN trips t ON t.id=fr.trip_id LEFT JOIN app_users u ON u.id=fr.requested_by
+   WHERE fr.vehicle_id=? AND fr.status IN ('pending','authorized') AND ${requestUnusedSql('fr')}
+   ORDER BY fr.id DESC`).bind(blockingVehicleId).all();
+  return Response.json({blockingRequests:blockers.results||[]},{headers:{'Cache-Control':'private, no-store'}});
+ }
  // Pedidos comuns deixam de ser pendência quando o período da viagem termina.
  // Somente pedidos marcados como retroativos continuam disponíveis após isso.
  // Um pedido só deixa de aparecer quando ele próprio foi usado. Um
