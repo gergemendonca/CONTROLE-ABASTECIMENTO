@@ -19,8 +19,14 @@ async function load(params: URLSearchParams): Promise<{ trips: Trip[]; next: str
     TURISMO_SYNC_ORIGIN?: string;
     FUEL_INTEGRATION_TOKEN?: string;
   };
-  if (!TURISMO_SYNC_ORIGIN || !FUEL_INTEGRATION_TOKEN || FUEL_INTEGRATION_TOKEN.length < 32) {
-    throw new Error("Configure o endereço e o segredo da integração com o Turismo.");
+  if (!TURISMO_SYNC_ORIGIN) {
+    throw new Error("[v161] TURISMO_SYNC_ORIGIN ausente no ambiente de produção do Abastecimento.");
+  }
+  if (!FUEL_INTEGRATION_TOKEN) {
+    throw new Error("[v161] FUEL_INTEGRATION_TOKEN ausente no ambiente de produção do Abastecimento. Cadastre o segredo em Variáveis e segredos em tempo de execução.");
+  }
+  if (FUEL_INTEGRATION_TOKEN.length < 32) {
+    throw new Error("[v161] FUEL_INTEGRATION_TOKEN inválido: o segredo precisa ter pelo menos 32 caracteres e ser igual nos dois apps.");
   }
   const url = new URL("/api/integration/fuel-schedule", TURISMO_SYNC_ORIGIN);
   if (url.protocol !== "https:") throw new Error("O endereço do Turismo precisa usar HTTPS.");
