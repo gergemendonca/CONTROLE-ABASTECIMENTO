@@ -51,8 +51,8 @@ async function loggedPOST(req:Request){
    const inProgress=!!trip&&trip.departureDate<=today()&&trip.arrivalDate>=today();
    if(extraordinary&&!inProgress)return Response.json({error:'O abastecimento extraordinário só pode ser solicitado enquanto a viagem estiver em curso.'},{status:409});
    if(alreadyFueled&&!extraordinary)return Response.json({error:'O veículo desta viagem já tem abastecimento inicial vinculado. Use a opção de abastecimento extraordinário se a viagem ainda estiver em curso.'},{status:409});
-   const existing=await env.DB!.prepare(`SELECT fr.id FROM fuel_requests fr WHERE fr.vehicle_id=? AND fr.status IN ('pending','authorized') AND ${requestUnusedSql('fr')} LIMIT 1`).bind(trip!.vehicleId).first();
-   if(existing)return Response.json({error:'Este carro já possui um pedido pendente de autorização.'},{status:409});
+   const existing=await env.DB!.prepare(`SELECT fr.id FROM fuel_requests fr WHERE fr.vehicle_id=? AND fr.trip_id=? AND fr.status IN ('pending','authorized') AND ${requestUnusedSql('fr')} LIMIT 1`).bind(trip!.vehicleId,item.tripId).first();
+   if(existing)return Response.json({error:'Esta viagem já possui um pedido pendente ou autorizado ainda não utilizado.'},{status:409});
    const inserted=await env.DB!.prepare("INSERT INTO fuel_requests (trip_id,vehicle_id,requested_by,requested_by_name,liters,route_km,payment_status,outstanding_cents,client_paid,retroactive,extraordinary,status,created_at,registered_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,'pending',?,?)").bind(item.tripId,trip!.vehicleId,access.user.bootstrap?null:access.user.id,access.user.name,item.liters,item.routeKm,item.paymentStatus,outstandingCents,item.clientPaid?1:0,isRetroactive?1:0,extraordinary?1:0,now,now).run();
    // A exceção foi assumida: a viagem deixa de estar marcada como "sem abastecimento"
    // para que os cartões reflitam o novo pedido (laranja, azul e depois verde).
