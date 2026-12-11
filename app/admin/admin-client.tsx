@@ -61,6 +61,7 @@ export default function AdminClient({ mode = "list" }: { mode?: "list" | "new" }
     [trips, setTrips] = useState<Trip[]>([]),
     [users, setUsers] = useState<AppUser[]>([]);
   const [car, setCar] = useState(""),
+    [guestPlate,setGuestPlate]=useState(""),[registeringGuest,setRegisteringGuest]=useState(false),
     [lastOdometer,setLastOdometer]=useState<number|null>(null),
     [odometerMessage,setOdometerMessage]=useState(""),
     [departureDate, setDepartureDate] = useState(today),
@@ -118,7 +119,7 @@ export default function AdminClient({ mode = "list" }: { mode?: "list" | "new" }
   useEffect(()=>{
     const controller=new AbortController();
     setLastOdometer(null);
-    if(!car){setOdometerMessage("");return ()=>controller.abort();}
+    if(!car||car==="avulso"){setOdometerMessage("");return ()=>controller.abort();}
     setOdometerMessage("Consultando última quilometragem...");
     void (async()=>{
       try{
@@ -135,8 +136,15 @@ export default function AdminClient({ mode = "list" }: { mode?: "list" | "new" }
   const drivers = users.filter((user) => user.groupName === "motorista");
   const driverName = (id: number) =>
     drivers.find((user) => user.id === id)?.name || "";
+  async function registerGuestVehicle(){
+    const plate=guestPlate.trim().toUpperCase().replace(/[\s-]/g,"");
+    if(!/^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/.test(plate))return setMsg("Informe uma placa válida (ABC1234 ou ABC1D23).");
+    if(registeringGuest)return;
+    setRegisteringGuest(true);setMsg("");
+    try{const response=await fetch("/api/vehicles",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({label:plate,avulso:true})});const data=await response.json();if(!response.ok||!data.vehicle?.id)throw Error(data.error||"Não foi possível cadastrar a placa.");const vehicle=data.vehicle;setCars(items=>[...items.filter(item=>Number(item.id)!==Number(vehicle.id)),vehicle].sort((a,b)=>String(a.label).localeCompare(String(b.label),"pt-BR")));setCar(String(vehicle.id));setGuestPlate("");setDatesConfirmed(false);setMsg(`Placa ${vehicle.label} selecionada. Confirme o carro e as datas para continuar.`);}catch(error){setMsg(error instanceof Error?error.message:"Não foi possível cadastrar a placa.");}finally{setRegisteringGuest(false);}
+  }
   function clear() {
-    setCar("");
+    setCar("");setGuestPlate("");
     setDepartureDate(today);
     setArrivalDate(today);
     setRoute("");
@@ -211,6 +219,7 @@ export default function AdminClient({ mode = "list" }: { mode?: "list" | "new" }
     setMsg("Carro e datas aceitos ✓ Agora informe os demais dados da viagem.");
   }
   async function confirmDates() {
+    if(car==="avulso")return setMsg("Cadastre a placa do carro avulso antes de confirmar as datas.");
     if (!car || !departureDate || !arrivalDate || arrivalDate < departureDate || (editing!==null&&Number(car)===editingVehicleId)) return finishDatesConfirmation();
     const {currentTrips,vehicleBusy}=currentConflicts();
     const sameCar=currentTrips.filter(trip=>trip.vehicleId===Number(car));
@@ -258,6 +267,7 @@ export default function AdminClient({ mode = "list" }: { mode?: "list" | "new" }
   }, [datesConfirmed, selectedDriverIds, trips, editing, acceptedConflicts, liveConflict, car, departureDate, arrivalDate]);
   function askBeforeSaving(event: React.FormEvent) {
     event.preventDefault();
+    if(car==="avulso"||registeringGuest)return setMsg("Cadastre a placa do carro avulso antes de salvar.");
     if (!datesConfirmed) return setMsg("Confirme carro e datas antes de salvar a viagem.");
     const messages: string[] = [];
     if (editing === null && selectedDriversCount === 1)
@@ -404,11 +414,13 @@ export default function AdminClient({ mode = "list" }: { mode?: "list" | "new" }
               Veículo
               <select
                 value={car}
-                onChange={(event) => { setCar(event.target.value); setDatesConfirmed(false); setAcceptedConflicts([]); setFuelDecision(null); setPreviousTrip(null); setPreviousTripOccurred(null); setVehicleConflictTrip(null); setDisplacement(null); }}
+                disabled={registeringGuest}
+                onChange={(event) => { setCar(event.target.value); setGuestPlate(""); setDatesConfirmed(false); setAcceptedConflicts([]); setFuelDecision(null); setPreviousTrip(null); setPreviousTripOccurred(null); setVehicleConflictTrip(null); setDisplacement(null); }}
                 required
                 className="mt-2 h-16 w-full rounded-xl border p-3 text-2xl"
               >
                 <option value="">Selecione</option>
+                <option value="avulso">Carro avulso (não cadastrado)</option>
                 {cars.map((item) => (
                   <option key={item.id} value={item.id}>
                     {item.label}
@@ -416,7 +428,8 @@ export default function AdminClient({ mode = "list" }: { mode?: "list" | "new" }
                 ))}
               </select>
             </label>
-            {car&&<div role="status" aria-live="polite" className="rounded-2xl border border-sky-200 bg-sky-50 p-4">
+            {car==="avulso"&&<div className="rounded-2xl border-2 border-sky-300 bg-sky-50 p-4 space-y-3"><label className="block text-lg font-bold">Placa do carro avulso<input autoCapitalize="characters" autoComplete="off" value={guestPlate} onChange={event=>setGuestPlate(event.target.value.toUpperCase().replace(/[^A-Z0-9-]/g,"").slice(0,8))} maxLength={8} disabled={registeringGuest} placeholder="ABC1D23" className="mt-2 h-14 w-full rounded-xl border bg-white p-3 text-2xl uppercase" onKeyDown={event=>{if(event.key==="Enter"){event.preventDefault();void registerGuestVehicle();}}}/></label><button type="button" disabled={registeringGuest} onClick={()=>void registerGuestVehicle()} className="min-h-14 w-full rounded-xl bg-[#178045] px-4 py-2 text-lg font-bold text-white disabled:opacity-50">{registeringGuest?"Registrando placa...":"Cadastrar placa e continuar"}</button></div>}
+            {car&&car!=="avulso"&&<div role="status" aria-live="polite" className="rounded-2xl border border-sky-200 bg-sky-50 p-4">
               <p className="text-base font-bold text-[#075579]">Última quilometragem salva do carro</p>
               {lastOdometer!==null?<><p className="mt-1 text-2xl font-extrabold tabular-nums text-[#102b43]">{lastOdometer.toLocaleString("pt-BR")} km</p><p className="mt-2 text-sm text-slate-600">Obtida dos abastecimentos lançados. A quilometragem total da viagem é preenchida separadamente.</p></>:<p className="mt-2 text-base text-slate-600">{odometerMessage}</p>}
             </div>}
@@ -448,7 +461,7 @@ export default function AdminClient({ mode = "list" }: { mode?: "list" | "new" }
                 />
               </label>
             </div>
-            <button type="button" onClick={confirmDates} className={`min-h-12 w-full rounded-xl border-2 px-4 py-2 text-lg font-bold ${datesConfirmed ? "border-[#178045] bg-[#178045] text-white" : "border-[#1677d8] bg-[#eaf4ff] text-[#075a9f]"}`}>
+            <button type="button" onClick={confirmDates} disabled={registeringGuest||car==="avulso"} className={`min-h-12 w-full rounded-xl border-2 px-4 py-2 text-lg font-bold ${datesConfirmed ? "border-[#178045] bg-[#178045] text-white" : "border-[#1677d8] bg-[#eaf4ff] text-[#075a9f]"}`}>
               {checkingVehicleHistory ? "Verificando histórico do carro..." : datesConfirmed ? "✓ Carro e datas aceitos" : "Confirmar carro e datas"}
             </button>
             <label className="block text-lg font-bold">
